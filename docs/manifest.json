@@ -1025,7 +1025,7 @@
         "id": "command:claude-cache",
         "kind": "command",
         "name": "claude-cache",
-        "source": "src/core/anthropic-attribution.ts:3608"
+        "source": "src/core/anthropic-attribution.ts:3613"
       },
       {
         "availability": "feature:fusion",
