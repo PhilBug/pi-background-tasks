@@ -68,6 +68,7 @@ Every production file under `src/**` and `extensions/**` has exactly one primary
 | `src/core/registry.ts` | [subsystems/background-task-runtime](./subsystems/background-task-runtime.md) |
 | `src/core/reload-shell-owner.ts` | [subsystems/background-task-runtime](./subsystems/background-task-runtime.md) |
 | `src/core/shell-policy.ts` | [subsystems/background-task-runtime](./subsystems/background-task-runtime.md) |
+| `src/core/store-root.ts` | [subsystems/background-task-runtime](./subsystems/background-task-runtime.md) |
 | `src/core/task-durable.ts` | [subsystems/child-launch-durability-and-safety](./subsystems/child-launch-durability-and-safety.md) |
 | `src/core/windows-taskkill.ts` | [subsystems/background-task-runtime](./subsystems/background-task-runtime.md) |
 | `src/delegate-child-extension.ts` | [subsystems/delegation](./subsystems/delegation.md) |
@@ -84,6 +85,7 @@ Every production file under `src/**` and `extensions/**` has exactly one primary
 | --- | --- | --- |
 | `command:bg` | `always` | yes |
 | `command:bg-clear` | `always` | yes |
+| `command:bg-display` | `always` | yes |
 | `command:bg-tasks` | `always` | yes |
 | `command:claude-cache` | `feature:attribution` | yes |
 | `command:fusion` | `feature:fusion` | yes |
