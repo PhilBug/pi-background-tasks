@@ -94,6 +94,8 @@ void describe('docs package integration contract', () => {
     assert.match(text('docs/reference/shortcuts-and-dock.md'), /ctrl\+alt\+b/);
     assert.match(text('docs/operations/configuration.md'), /PI_BG_FEATURES/);
     assert.match(text('docs/operations/configuration.md'), /PI_BG_DOCK_SHORTCUT/);
+    assert.match(text('docs/operations/configuration.md'), /PI_BG_FOOTER_DISPLAY/);
+    assert.equal(byId.get('command:bg-display')?.availability, 'always');
   });
 
   void it('evaluates the exact manifest inventory for all 48 feature and dock profiles', () => {
@@ -112,6 +114,7 @@ void describe('docs package integration contract', () => {
       [
         'command:bg',
         'command:bg-clear',
+        'command:bg-display',
         'command:bg-tasks',
         'command:bg-update',
         'command:jobs',
