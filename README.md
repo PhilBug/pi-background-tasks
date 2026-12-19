@@ -18,13 +18,11 @@ This is a personal fork of [ismailsaleekh/pi-background-tasks](https://github.co
 
 Changes on top of `upstream/main`:
 
-- Adds the `claude-haiku-5-5` adaptive 200K subscription model policy to Anthropic attribution (`src/core/anthropic-attribution.ts`).
-- Handles Anthropic `refusal` (surfacing `stop_details.explanation`) and `model_context_window_exceeded` stop reasons without throwing unsupported-stop-reason errors.
-- Moves shell policy guidance to `bg_run.promptGuidelines` so completion-notification turns keep the Anthropic prompt cache stable.
-- Treats signal-terminated background tasks (`SIGTERM`/`SIGKILL`) as `failed` instead of `completed` and prioritizes failure/kill wake notifications through Pi's steering queue.
-- Supports `PI_BG_RUNTIME_ROOT` to relocate `.pi/{tasks,fusion,delegate}` runtime storage outside project working trees.
-- Adds `PI_BG_FOOTER_DISPLAY` and `/bg-display` for branch-scoped footer visibility (`all`, `running`, `off`, `default`).
-- Uses Pi's active theme roles for footer/dock styling, sizes the dock to the overlay's row budget on short terminals, and silences stale-context UI refresh noise after session replacement.
+- Carries static shell policy guidance on `bg_run.promptGuidelines` and `bg_run.description` instead of a `before_agent_start` hook, keeping the Anthropic prompt cache stable across completion-notification turns while still informing custom system prompts (`SYSTEM.md`) ([upstream PR #38](https://github.com/ismailsaleekh/pi-background-tasks/pull/38)).
+- Treats signal-terminated background tasks (`SIGTERM`/`SIGKILL`) as `failed` instead of `completed` and prioritizes failure/kill wake notifications through Pi's steering queue ([upstream PR #47](https://github.com/ismailsaleekh/pi-background-tasks/pull/47)).
+- Supports `PI_BG_RUNTIME_ROOT` to relocate `.pi/{tasks,fusion,delegate}` runtime storage outside project working trees ([upstream PR #26](https://github.com/ismailsaleekh/pi-background-tasks/pull/26)).
+- Adds `PI_BG_FOOTER_DISPLAY` and `/bg-display` for branch-scoped footer visibility (`all`, `running`, `off`, `default`) ([upstream PR #39](https://github.com/ismailsaleekh/pi-background-tasks/pull/39)).
+- Uses Pi's active theme roles for footer/dock styling, sizes the dock to the overlay's row budget on short terminals, and silences stale-context UI refresh noise after session replacement ([upstream PR #45](https://github.com/ismailsaleekh/pi-background-tasks/pull/45), [PR #55](https://github.com/ismailsaleekh/pi-background-tasks/pull/55), [#36](https://github.com/ismailsaleekh/pi-background-tasks/issues/36)).
 - Includes a repo-local `sync-upstream` skill (`.agents/skills/sync-upstream/SKILL.md`) for rebasing the fork onto `upstream/main`.
 
 When loading this fork from a local checkout in Pi, keep `node_modules/` runtime-only (`npm ci --omit=dev --omit=peer`) after building so local `@earendil-works/pi-*` devDependencies do not shadow Pi's host SDK.
