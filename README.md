@@ -19,7 +19,13 @@ This is a personal fork of [ismailsaleekh/pi-background-tasks](https://github.co
 Changes on top of `upstream/main`:
 
 - Adds the `claude-haiku-5-5` adaptive 200K subscription model policy to Anthropic attribution (`src/core/anthropic-attribution.ts`).
-- Includes a repo-local [`sync-upstream`](.agents/skills/sync-upstream/SKILL.md) skill for rebasing the fork onto `upstream/main`.
+- Handles Anthropic `refusal` (surfacing `stop_details.explanation`) and `model_context_window_exceeded` stop reasons without throwing unsupported-stop-reason errors.
+- Moves shell policy guidance to `bg_run.promptGuidelines` so completion-notification turns keep the Anthropic prompt cache stable.
+- Treats signal-terminated background tasks (`SIGTERM`/`SIGKILL`) as `failed` instead of `completed` and prioritizes failure/kill wake notifications through Pi's steering queue.
+- Supports `PI_BG_RUNTIME_ROOT` to relocate `.pi/{tasks,fusion,delegate}` runtime storage outside project working trees.
+- Adds `PI_BG_FOOTER_DISPLAY` and `/bg-display` for branch-scoped footer visibility (`all`, `running`, `off`, `default`).
+- Uses Pi's active theme roles for footer/dock styling, sizes the dock to the overlay's row budget on short terminals, and silences stale-context UI refresh noise after session replacement.
+- Includes a repo-local `sync-upstream` skill (`.agents/skills/sync-upstream/SKILL.md`) for rebasing the fork onto `upstream/main`.
 
 When loading this fork from a local checkout in Pi, keep `node_modules/` runtime-only (`npm ci --omit=dev --omit=peer`) after building so local `@earendil-works/pi-*` devDependencies do not shadow Pi's host SDK.
 
@@ -49,14 +55,14 @@ When loading this fork from a local checkout in Pi, keep `node_modules/` runtime
 <!-- pi-docs:begin name="readme-public-surfaces" generator="scripts/docs/generate.mjs" -->
 | Surface kind | Configured variants | Available by default |
 | --- | --- | --- |
-| command | 11 | 11 |
+| command | 12 | 12 |
 | tool | 11 | 11 |
 | shortcut | 3 | 2 |
 | renderer | 2 | 2 |
 | eventbus | 2 | 2 |
 | workflow | 4 | 4 |
 
-Public commands: `/bg`, `/bg-clear`, `/bg-tasks`, `/bg-update`, `/claude-cache`, `/fusion`, `/fusion-models`, `/jobs`, `/kill`, `/logs`, `/tasks`.
+Public commands: `/bg`, `/bg-clear`, `/bg-display`, `/bg-tasks`, `/bg-update`, `/claude-cache`, `/fusion`, `/fusion-models`, `/jobs`, `/kill`, `/logs`, `/tasks`.
 
 Public tools: `bg_delegate`, `bg_kill`, `bg_logs`, `bg_result`, `bg_run`, `bg_run_pi_attested`, `bg_status`, `fusion_investigate`, `fusion_reason`, `fusion_research`, `fusion_validate`.
 

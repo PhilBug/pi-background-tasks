@@ -88,8 +88,10 @@ function completedSse(
   stopDetails?: JsonObject,
   usage: JsonObject = {},
 ): Response {
-  const delta: JsonObject = { stop_reason: stopReason };
-  if (stopDetails !== undefined) delta['stop_details'] = stopDetails;
+  const delta: JsonObject = {
+    stop_reason: stopReason,
+    ...(stopDetails !== undefined ? { stop_details: stopDetails } : {}),
+  };
   const events = [
     { type: 'message_start', message: { id, usage: {} } },
     { type: 'message_delta', delta, usage },

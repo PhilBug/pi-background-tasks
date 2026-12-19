@@ -51,6 +51,7 @@ const PROCESS_TOOLS = ['bg_kill', 'bg_logs', 'bg_run', 'bg_status'] as const;
 const PROCESS_COMMANDS = [
   'bg',
   'bg-clear',
+  'bg-display',
   'bg-tasks',
   'bg-update',
   'jobs',

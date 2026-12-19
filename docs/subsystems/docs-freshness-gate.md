@@ -17,15 +17,15 @@ Every registration-owning function, imported registrar, and supported activation
 
 <!-- pi-docs:begin name="docs-freshness-gate" generator="scripts/docs/generate.mjs" -->
 - Canonical package version: `2.6.12`
-- Governed markdown docs: 43
-- Public surfaces extracted: 33
-- Public surfaces available by default: 32
+- Governed markdown docs: 44
+- Public surfaces extracted: 34
+- Public surfaces available by default: 33
 - Finite feature values: `process`, `delegate`, `fusion`, `attested`, `attribution`
 - Finite dock shortcut values: `shift+down`, `ctrl+alt+b`, `off`
-- Governed production sources: 63
+- Governed production sources: 64
 - Tool contracts extracted: 11
-- Schema IDs extracted: 51
-- Environment variable references extracted: 54
+- Schema IDs extracted: 52
+- Environment variable references extracted: 56
 - Behavioral attestation receipts not passing: 10
 - Receipt store: `docs/attestations.json`
 

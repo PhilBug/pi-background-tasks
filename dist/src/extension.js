@@ -7,10 +7,10 @@ import { DEFAULT_LOG_BYTES, MAX_LOG_BYTES, deriveCompletionDeliveryGuidance, der
 import { fetchLatestVersion, readPackageInfo, } from './core/update-check.js';
 import { BackgroundTaskRegistry } from './core/registry.js';
 import { getProcessReloadShellOwnerV1, makeReloadShellIdentity, } from './core/reload-shell-owner.js';
-import { createShellPolicyGuidanceHandler, initializeShellPolicy } from './core/shell-policy.js';
+import { initializeShellPolicy, shellPolicyGuidance } from './core/shell-policy.js';
 import { installBackgroundTaskExtensionApi, } from './core/extension-api.js';
 import { installBackgroundTaskHostApi, } from './core/host-api.js';
-import { dockShortcutFooterHint, parseBackgroundTasksConfig } from './core/config.js';
+import { BG_DISPLAY_ENTRY, BG_DISPLAY_SCHEMA, PI_BG_FOOTER_DISPLAY_VALUES, dockShortcutFooterHint, parseBackgroundTasksConfig, restoreBackgroundTasksFooterDisplay, } from './core/config.js';
 import { LazyModule, SynchronousActivationCloseFence } from './core/lazy-module.js';
 /**
  * Project-local Pi background task manager.
@@ -23,6 +23,10 @@ import { LazyModule, SynchronousActivationCloseFence } from './core/lazy-module.
  * - No PID/file adoption, process-restart survival, or crash recovery.
  */
 const STATUS_INTERVAL_MS = 1000;
+// Overlay sizing for the task dock. The manager is told the resulting row budget so it can
+// shrink its scrolling windows instead of letting the host clip the bottom of the panel.
+const MANAGER_OVERLAY_MAX_HEIGHT_PERCENT = 90;
+const MANAGER_OVERLAY_MARGIN_BOTTOM = 1;
 const COMMAND_PREVIEW_CHARS = 90;
 const GIT_INSTALL_TARGET = 'git:github.com/ismailsaleekh/pi-background-tasks';
 const packageInfo = readPackageInfo(new URL('../package.json', import.meta.url), (error) => {
@@ -30,12 +34,6 @@ const packageInfo = readPackageInfo(new URL('../package.json', import.meta.url),
 });
 const PACKAGE_NAME = packageInfo.name ?? 'pi-background-tasks';
 const PACKAGE_VERSION = packageInfo.version;
-const LIGHT_BLUE_BG = '\x1b[48;2;183;223;255m';
-const LIGHT_BLUE_FG = '\x1b[38;2;11;70;110m';
-const ANSI_RESET = '\x1b[0m';
-function lightBlue(value) {
-    return `${LIGHT_BLUE_BG}${LIGHT_BLUE_FG}${value}${ANSI_RESET}`;
-}
 function textContent(text) {
     return [{ type: 'text', text }];
 }
@@ -105,9 +103,16 @@ function renderPlainResult(result, options, theme) {
 export default async function backgroundTasksExtension(pi) {
     const config = parseBackgroundTasksConfig();
     const dockEntryHint = dockShortcutFooterHint(config.dockShortcut);
+    const footerDisplayDefault = config.footerDisplay;
+    let footerDisplayState = { kind: 'ready', override: undefined };
     const shellPolicy = initializeShellPolicy();
     const reloadShellOwner = getProcessReloadShellOwnerV1();
-    pi.on('before_agent_start', createShellPolicyGuidanceHandler(shellPolicy));
+    // Shell guidance is static for the activation, so it rides on bg_run's promptGuidelines
+    // (part of the base system prompt). A before_agent_start hook does not run for turns
+    // started by sendMessage({triggerTurn}) (earendil-works/pi#5581): the guidance then
+    // flips off and back on around every completion notification, and each flip rewrites
+    // the system prompt and invalidates the whole provider prompt cache.
+    const runtimeShellGuidelines = shellPolicyGuidance(shellPolicy).split('\n');
     const seenTaskIds = new Set();
     let currentCtx;
     let currentRegistryCtx;
@@ -200,6 +205,7 @@ export default async function backgroundTasksExtension(pi) {
         // racing continuation is still disposed rather than hidden by idempotence.
         currentCtx = undefined;
         currentRegistryCtx = undefined;
+        footerDisplayState = { kind: 'invalid' };
         if (statusInterval !== undefined) {
             clearInterval(statusInterval);
             statusInterval = undefined;
@@ -229,6 +235,7 @@ export default async function backgroundTasksExtension(pi) {
     pi.on('session_start', async (event, ctx) => {
         if (disposed)
             return;
+        restoreFooterDisplay(ctx);
         const nextRegistryCtx = registryContext(ctx);
         const identity = makeReloadShellIdentity(nextRegistryCtx.sessionId ?? '', realpathSync(ctx.cwd));
         if (activationLease !== undefined && registry.hasCurrentReloadLease()) {
@@ -343,22 +350,49 @@ export default async function backgroundTasksExtension(pi) {
             ? `Cleared ${String(cleared)} finished background task notice${cleared === 1 ? '' : 's'}.`
             : 'No finished background task notices to clear.', cleared > 0 ? 'info' : 'warning');
     }
+    function restoreFooterDisplay(ctx) {
+        try {
+            footerDisplayState = {
+                kind: 'ready',
+                override: restoreBackgroundTasksFooterDisplay(ctx.sessionManager.getBranch()),
+            };
+            return true;
+        }
+        catch (error) {
+            footerDisplayState = { kind: 'invalid' };
+            updateUi(ctx);
+            const message = error instanceof Error ? error.message : 'pi_bg_footer_entry_invalid';
+            if (ctx.hasUI)
+                ctx.ui.notify(message, 'error');
+            else
+                console.error(`[background-tasks] ${message}`);
+            return false;
+        }
+    }
     function updateUi(ctx = currentCtx) {
         if (registry.isShuttingDown() || !ctx)
             return;
         try {
             if (!ctx.hasUI)
                 return;
+            ctx.ui.setWidget('background-tasks', undefined);
+            const display = footerDisplayState.kind === 'ready'
+                ? (footerDisplayState.override ?? footerDisplayDefault)
+                : 'off';
+            if (display === 'off') {
+                ctx.ui.setStatus('background-tasks', undefined);
+                return;
+            }
             const allTasks = registry.allTasks();
             const running = allTasks.filter((task) => task.status === 'running');
-            const unseenFailed = allTasks.filter((task) => task.status === 'failed' && !seenTaskIds.has(task.id));
-            const unseenStopped = allTasks.filter((task) => task.status === 'killed' && !seenTaskIds.has(task.id));
-            const unseenDone = allTasks.filter((task) => task.status === 'completed' && !seenTaskIds.has(task.id));
+            const unseenFailed = allTasks.filter((task) => display === 'all' && task.status === 'failed' && !seenTaskIds.has(task.id));
+            const unseenStopped = allTasks.filter((task) => display === 'all' && task.status === 'killed' && !seenTaskIds.has(task.id));
+            const unseenDone = allTasks.filter((task) => display === 'all' && task.status === 'completed' && !seenTaskIds.has(task.id));
             const unseenFinishedCount = unseenFailed.length + unseenStopped.length + unseenDone.length;
             const updateSegment = formatUpdateSegment(latestKnownVersion, PACKAGE_VERSION ?? '');
-            ctx.ui.setWidget('background-tasks', undefined);
+            const statusLabel = (value) => ctx.mode === 'tui' ? ctx.ui.theme.fg('accent', value) : value;
             if (running.length === 0 && unseenFinishedCount === 0) {
-                ctx.ui.setStatus('background-tasks', updateSegment ? lightBlue(` bg ${updateSegment} `) : undefined);
+                ctx.ui.setStatus('background-tasks', updateSegment ? statusLabel(` bg ${updateSegment} `) : undefined);
                 return;
             }
             const parts = [];
@@ -377,11 +411,14 @@ export default async function backgroundTasksExtension(pi) {
             if (updateSegment)
                 segments.push(updateSegment);
             const label = ` bg ${segments.join(' · ')} `;
-            ctx.ui.setStatus('background-tasks', lightBlue(label));
+            ctx.ui.setStatus('background-tasks', statusLabel(label));
         }
         catch (error) {
-            console.error(`[background-tasks] UI update failed: ${error instanceof Error ? error.message : String(error)}`);
+            const message = error instanceof Error ? error.message : String(error);
             currentCtx = undefined;
+            if (/stale after session replacement/i.test(message))
+                return;
+            console.error(`[background-tasks] UI update failed: ${message}`);
         }
     }
     async function startTask(ctx, command, options = {}) {
@@ -407,7 +444,15 @@ export default async function backgroundTasksExtension(pi) {
         updateUi(ctx);
         try {
             await ctx.ui.custom((tui, theme, _keybindings, done) => {
+                const frameRowBudget = () => {
+                    const rows = tui.terminal?.rows;
+                    if (typeof rows !== 'number' || !Number.isFinite(rows) || rows <= 0)
+                        return Number.POSITIVE_INFINITY;
+                    const byPercent = Math.floor((rows * MANAGER_OVERLAY_MAX_HEIGHT_PERCENT) / 100);
+                    return Math.max(1, Math.min(byPercent, Math.max(1, rows - MANAGER_OVERLAY_MARGIN_BOTTOM)));
+                };
                 const managerOptions = {
+                    maxFrameRows: frameRowBudget,
                     getTasks: () => registry.allTasks(),
                     stopTask: async (task) => {
                         await registry.stopTask(registry.resolveTask(task.id), 'user');
@@ -463,10 +508,10 @@ export default async function backgroundTasksExtension(pi) {
                 overlay: true,
                 overlayOptions: {
                     anchor: 'bottom-center',
-                    width: '96%',
+                    width: 118,
                     minWidth: 64,
-                    maxHeight: '60%',
-                    margin: { bottom: 1, left: 1, right: 1 },
+                    maxHeight: `${MANAGER_OVERLAY_MAX_HEIGHT_PERCENT}%`,
+                    margin: { bottom: MANAGER_OVERLAY_MARGIN_BOTTOM, left: 1, right: 1 },
                 },
             });
         }
@@ -551,6 +596,13 @@ export default async function backgroundTasksExtension(pi) {
         if (!disposed)
             void scheduleUpdateCheck(ctx);
     });
+    pi.on('session_tree', (_event, ctx) => {
+        if (disposed)
+            return;
+        currentCtx = ctx;
+        restoreFooterDisplay(ctx);
+        updateUi(ctx);
+    });
     pi.on('session_shutdown', async (event, ctx) => {
         beginSessionShutdown(event.reason);
         if (shutdownCleanupStarted)
@@ -627,6 +679,58 @@ export default async function backgroundTasksExtension(pi) {
         handler: async (args, ctx) => {
             const taskId = optionalTrimmed(args);
             await openTaskManager(ctx, taskId);
+        },
+    });
+    pi.registerCommand('bg-display', {
+        description: 'Show or set background task footer display for this session branch',
+        getArgumentCompletions: (prefix) => {
+            const matches = [...PI_BG_FOOTER_DISPLAY_VALUES, 'default', 'status']
+                .filter((value) => value.startsWith(prefix.trim().toLowerCase()))
+                .map((value) => ({ value, label: value, description: 'Session branch footer display' }));
+            return matches.length > 0 ? matches : null;
+        },
+        handler: async (args, ctx) => {
+            if (disposed)
+                return;
+            const action = args.trim().toLowerCase();
+            if (action !== '' &&
+                action !== 'status' &&
+                action !== 'default' &&
+                action !== 'all' &&
+                action !== 'running' &&
+                action !== 'off') {
+                ctx.ui.notify('Usage: /bg-display [status|all|running|off|default]', 'error');
+                return;
+            }
+            currentCtx = ctx;
+            if (!restoreFooterDisplay(ctx) || footerDisplayState.kind !== 'ready')
+                return;
+            const override = footerDisplayState.override;
+            if (action === '' || action === 'status') {
+                ctx.ui.notify(`Background task footer: ${override ?? footerDisplayDefault} (${override === undefined
+                    ? 'activation default; scope: this activation'
+                    : `branch override; scope: this session branch; activation default: ${footerDisplayDefault}`}).`, 'info');
+                return;
+            }
+            const nextOverride = action === 'default' ? undefined : action;
+            try {
+                if (override !== nextOverride) {
+                    pi.appendEntry(BG_DISPLAY_ENTRY, { schema_version: BG_DISPLAY_SCHEMA, mode: action });
+                }
+            }
+            catch (error) {
+                // Pi can update its branch in memory before persistence throws.
+                restoreFooterDisplay(ctx);
+                updateUi(ctx);
+                ctx.ui.notify(`Background task footer save failed: ${error instanceof Error ? error.message : String(error)}`, 'error');
+                return;
+            }
+            if (!restoreFooterDisplay(ctx))
+                return;
+            updateUi(ctx);
+            ctx.ui.notify(action === 'default'
+                ? `Background task footer reset to ${footerDisplayDefault} (activation default).`
+                : `Background task footer set to ${action} for this session branch.`, 'info');
         },
     });
     pi.registerCommand('bg-clear', {
@@ -747,7 +851,7 @@ export default async function backgroundTasksExtension(pi) {
     pi.registerTool({
         name: 'bg_run',
         label: 'Background Run',
-        description: `Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks and model-visible logs are bounded to ${formatSize(MAX_LOG_BYTES)}.`,
+        description: `Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks (or under PI_BG_RUNTIME_ROOT/tasks when that environment variable is set) and model-visible logs are bounded to ${formatSize(MAX_LOG_BYTES)}.`,
         promptSnippet: 'Start a named long-running shell command; default terminal notification wakes a follow-up turn, so yield instead of polling',
         promptGuidelines: [
             'Use bg_run instead of bash for commands expected to run for a long time, such as test suites, dev servers, watchers, or builds.',
@@ -758,6 +862,7 @@ export default async function backgroundTasksExtension(pi) {
             'Treat <background-task-notification> as durable terminal truth. Do not call bg_status to reconfirm it; call bg_logs only when the task output is needed.',
             'Use bg_status/bg_logs only when the user explicitly requests an update, automatic notification or wake-up was deliberately disabled, there is concrete evidence the task is hung, or a terminal notification arrived and output details are needed.',
             'Do not set notifyOnCompletion:false or triggerOnCompletion:false unless intentionally opting out of automatic completion handling.',
+            ...runtimeShellGuidelines,
         ],
         parameters: BgRunParams,
         prepareArguments(args) {

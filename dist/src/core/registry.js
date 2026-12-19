@@ -5,6 +5,7 @@ import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { formatSize } from '@earendil-works/pi-coding-agent';
 import { boundedRead, deriveTaskNameFromCommand, escapeXml, formatAgentActivityLine, formatDuration, isJsonObject, normalizeTaskName, parseAgentActivity, parseJsonText, rejectSurvivalForTaskKind, resolveShellPolicy, sanitizePathSegment, shellInvocationForPolicy, shellPolicySnapshot, shellQuote, snapshot, taskDisplayName, ReloadSurvivalError, } from './common.js';
+import { resolveBgRuntimeRoot } from './store-root.js';
 import { ATTESTED_GIT_KILL_GRACE_MS, ATTESTED_GIT_MAX_OUTPUT_BYTES, ATTESTED_TASK_ID_PATTERN, } from './attested-pi-contract.js';
 import { closeAndFsyncOutputStream, writeFileFsynced, writeJsonAtomic } from './task-durable.js';
 import { assertWindowsCommandLineWithinLimit, piLaunchArgv, resolvePiLaunch, } from './pi-launch.js';
@@ -914,8 +915,11 @@ export class BackgroundTaskRegistry {
             return this.runtimeDir;
         const sessionId = sanitizePathSegment(ctx.sessionId ?? `session-${String(process.pid)}`);
         const runId = `${sessionId}-${String(process.pid)}`;
-        const runtimeDirAbs = join(ctx.cwd, '.pi', 'tasks', runId);
-        const runtimeDirDisplay = join('.pi', 'tasks', runId);
+        const storeRoot = resolveBgRuntimeRoot(this.env);
+        const runtimeDirAbs = storeRoot
+            ? join(storeRoot, 'tasks', runId)
+            : join(ctx.cwd, '.pi', 'tasks', runId);
+        const runtimeDirDisplay = storeRoot ? runtimeDirAbs : join('.pi', 'tasks', runId);
         await mkdir(runtimeDirAbs, { recursive: true });
         this.runtimeDir = { abs: runtimeDirAbs, display: runtimeDirDisplay };
         return this.runtimeDir;
@@ -1337,7 +1341,7 @@ export class BackgroundTaskRegistry {
                     status = 'failed';
                     error = task.error ?? `Output exceeded cap of ${formatSize(this.maxOutputBytes)}`;
                 }
-                else if ((code ?? 0) === 0) {
+                else if (code === 0 && signalName === null) {
                     status = 'completed';
                 }
                 else {
@@ -1671,7 +1675,7 @@ export class BackgroundTaskRegistry {
                     status = 'failed';
                     error = task.error ?? `Timed out after ${String(request.timeoutSeconds ?? 0)}s`;
                 }
-                else if ((code ?? 0) === 0) {
+                else if (code === 0 && signalName === null) {
                     status = 'completed';
                 }
                 else {
@@ -3216,7 +3220,12 @@ export class BackgroundTaskRegistry {
                 content,
                 display: true,
                 details: snapshot(task),
-            }, { deliverAs: 'followUp', triggerTurn: task.triggerOnCompletion });
+            }, {
+                deliverAs: task.triggerOnCompletion && (task.status === 'failed' || task.status === 'killed')
+                    ? 'steer'
+                    : 'followUp',
+                triggerTurn: task.triggerOnCompletion,
+            });
         }
         catch (error) {
             task.notified = false;
