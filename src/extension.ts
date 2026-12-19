@@ -519,10 +519,10 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
       const label = ` bg ${segments.join(' · ')} `;
       ctx.ui.setStatus('background-tasks', lightBlue(label));
     } catch (error) {
-      console.error(
-        `[background-tasks] UI update failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const message = error instanceof Error ? error.message : String(error);
       currentCtx = undefined;
+      if (/stale after session replacement/i.test(message)) return;
+      console.error(`[background-tasks] UI update failed: ${message}`);
     }
   }
 
