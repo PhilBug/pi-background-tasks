@@ -17,7 +17,7 @@ The published `dist/extensions/background-tasks.js` entrypoint is compiled from 
 
 Before creating the registry or registering a surface, the extension strictly parses the shared capability/shortcut configuration. It dynamically imports delegate/Fusion facade registration only for enabled capabilities; the dock component is imported only when an interactive manager is opened. `process` is mandatory and registers:
 
-- commands: `/bg`, `/tasks`, `/bg-tasks`, `/bg-clear`, `/jobs`, `/logs`, `/kill`;
+- commands: `/bg`, `/tasks`, `/bg-tasks`, `/bg-clear`, `/bg-display`, `/jobs`, `/logs`, `/kill`;
 - tools: `bg_run`, `bg_status`, `bg_logs`, `bg_kill`;
 - shortcut: the selected dock key (`shift+down`, `ctrl+alt+b`, or none for `off`) plus unconditional `ctrl+alt+c`;
 - renderer: `background-task-notification`;
@@ -35,7 +35,13 @@ An inherited Nu, fish, csh, or unknown shell is explicitly described as `user-no
 
 ## Footer status
 
-The footer widget is updated on task changes and once per second while a session is active. If there are no running tasks and no unseen finished tasks, the background-task footer is cleared unless an update segment is available.
+`PI_BG_FOOTER_DISPLAY` strictly selects `all`, `running`, or `off` at activation, with `all` as the default. [`/bg-display`](../commands/bg-display.md) stores a versioned branch-local custom entry that overrides that default. `default` records a reset. Startup and `session_tree` restore from `getBranch()`, never all session entries or a per-second branch scan. A malformed matching entry reports an error and suppresses the package footer until a clean branch restores. It cannot reuse another branch's state.
+
+`all` retains the original footer bytes and count order. `running` omits finished badges and the clear hint, and clears the footer when no tasks are running. `off` clears only the `background-tasks` keyed widget and status, even when the manager is open. None of these modes changes `seenTaskIds`, task records, commands, shortcut registration, completion delivery, or EventBus behavior.
+
+Pi owns custom-entry persistence. Custom-only session writes can be deferred until an assistant message exists. In-memory and no-session choices do not survive exit. Reload, resume, and forks follow the host's current branch and require initialized lifecycle bindings, as described in [configuration](../operations/configuration.md#initialized-host-sdk-contract).
+
+The footer widget is updated on task changes and once per second while a session is active. In `all` mode, if there are no running tasks and no unseen finished tasks, the background-task footer is cleared.
 
 When visible, the footer label includes counts in this order:
 
@@ -44,8 +50,7 @@ When visible, the footer label includes counts in this order:
 3. stopped (`killed`),
 4. done (`completed`),
 5. entry hint (`focused` while the dock is open, otherwise `Shift↓`, `CtrlAltB`, or `/tasks` from the parsed dock setting),
-6. `/bg-clear` hint when there are unseen finished tasks **and the dock is closed**,
-7. optional update segment.
+6. `/bg-clear` hint when there are unseen finished tasks **and the dock is closed**.
 
 A finished badge is cleared when that task's detail view is opened, or when `/bg-clear` or its shortcut marks all currently unseen finished tasks as seen. Merely opening the list view or closing the dock does not clear badges.
 
