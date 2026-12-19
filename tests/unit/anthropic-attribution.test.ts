@@ -82,10 +82,17 @@ const ATTRIBUTION_ACCOUNT = {
   accountUuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
 };
 
-function completedSse(id: string): Response {
+function completedSse(
+  id: string,
+  stopReason = 'end_turn',
+  stopDetails?: JsonObject,
+  usage: JsonObject = {},
+): Response {
+  const delta: JsonObject = { stop_reason: stopReason };
+  if (stopDetails !== undefined) delta['stop_details'] = stopDetails;
   const events = [
     { type: 'message_start', message: { id, usage: {} } },
-    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {} },
+    { type: 'message_delta', delta, usage },
     { type: 'message_stop' },
   ];
   return new Response(
@@ -833,6 +840,109 @@ void describe('global Anthropic attribution extension', () => {
       () => buildAttestedPiArgv({ ...base, provider: 'anthropic' }),
       /require the package attribution extension/,
     );
+  });
+
+  void it('maps model_context_window_exceeded to length without throwing', async (t) => {
+    t.mock.method(globalThis, 'fetch', () =>
+      Promise.resolve(
+        completedSse('msg_ctx_exceeded', 'model_context_window_exceeded', undefined, {
+          output_tokens: 42,
+        }),
+      ),
+    );
+    const result = await streamAnthropicViaBetaMessages(
+      {
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        id: 'claude-sonnet-5-5',
+        maxTokens: 128_000,
+        reasoning: true,
+      },
+      { messages: [{ role: 'user', content: 'Summarize.' }] },
+      {
+        apiKey: 'sk-ant-oat01-test-token',
+        sessionId: '11111111-2222-4333-8444-555555555555',
+      },
+      { loadAccount: () => ATTRIBUTION_ACCOUNT },
+    ).result();
+    assert.equal(result.stopReason, 'length');
+    assert.equal(result.errorMessage, undefined);
+    assert.equal(result.usage.output, 42);
+  });
+
+  void it('surfaces refusal stop_reason with stop_details explanation and usage instead of unsupported-stop-reason error', async (t) => {
+    t.mock.method(globalThis, 'fetch', () =>
+      Promise.resolve(
+        completedSse(
+          'msg_refusal_explained',
+          'refusal',
+          { type: 'refusal', category: 'safety', explanation: 'Declined due to safety policy.' },
+          { output_tokens: 17 },
+        ),
+      ),
+    );
+    const explained = await streamAnthropicViaBetaMessages(
+      {
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        id: 'claude-haiku-5-5',
+        maxTokens: 128_000,
+        reasoning: true,
+      },
+      { messages: [{ role: 'user', content: 'Test refusal.' }] },
+      {
+        apiKey: 'sk-ant-oat01-test-token',
+        sessionId: '11111111-2222-4333-8444-555555555555',
+      },
+      { loadAccount: () => ATTRIBUTION_ACCOUNT },
+    ).result();
+    assert.equal(explained.stopReason, 'error');
+    assert.equal(explained.errorMessage, 'Declined due to safety policy.');
+    assert.equal(explained.usage.output, 17);
+
+    t.mock.method(globalThis, 'fetch', () =>
+      Promise.resolve(completedSse('msg_refusal_default', 'refusal')),
+    );
+    const fallback = await streamAnthropicViaBetaMessages(
+      {
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        id: 'claude-haiku-5-5',
+        maxTokens: 128_000,
+        reasoning: true,
+      },
+      { messages: [{ role: 'user', content: 'Test refusal fallback.' }] },
+      {
+        apiKey: 'sk-ant-oat01-test-token',
+        sessionId: '11111111-2222-4333-8444-555555555555',
+      },
+      { loadAccount: () => ATTRIBUTION_ACCOUNT },
+    ).result();
+    assert.equal(fallback.stopReason, 'error');
+    assert.equal(fallback.errorMessage, 'The model refused to complete the request');
+  });
+
+  void it('still rejects unknown stop_reason values as unsupported', async (t) => {
+    t.mock.method(globalThis, 'fetch', () =>
+      Promise.resolve(completedSse('msg_unknown_stop', 'totally_unknown_reason')),
+    );
+    const result = await streamAnthropicViaBetaMessages(
+      {
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        id: 'claude-haiku-5-5',
+        maxTokens: 128_000,
+        reasoning: true,
+      },
+      { messages: [{ role: 'user', content: 'Test unknown stop reason.' }] },
+      {
+        apiKey: 'sk-ant-oat01-test-token',
+        sessionId: '11111111-2222-4333-8444-555555555555',
+      },
+      { loadAccount: () => ATTRIBUTION_ACCOUNT },
+    ).result();
+    assert.equal(result.stopReason, 'error');
+    assert.match(result.errorMessage ?? '', /unsupported stop reason "totally_unknown_reason"/);
   });
 
   void it('allows exactly one independently loaded copy to own global registration', () => {

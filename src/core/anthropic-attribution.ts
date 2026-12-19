@@ -2665,18 +2665,36 @@ function buildFetchHeaders(
   };
 }
 
-function mapStopReason(reason: unknown): AssistantMessageLike['stopReason'] {
+interface MappedStopReason {
+  readonly stopReason: AssistantMessageLike['stopReason'];
+  readonly errorMessage?: string;
+}
+
+function refusalErrorMessage(stopDetails: unknown): string {
+  if (isPlainObject(stopDetails) && isNonEmptyString(stopDetails['explanation'])) {
+    return stopDetails['explanation'];
+  }
+  return 'The model refused to complete the request';
+}
+
+function mapStopReason(reason: unknown, stopDetails?: unknown): MappedStopReason | undefined {
   switch (reason) {
     case 'end_turn':
     case 'pause_turn':
     case 'stop_sequence':
-      return 'stop';
+      return { stopReason: 'stop' };
     case 'max_tokens':
-      return 'length';
+    case 'model_context_window_exceeded':
+      return { stopReason: 'length' };
     case 'tool_use':
-      return 'toolUse';
+      return { stopReason: 'toolUse' };
+    case 'refusal':
+      return {
+        stopReason: 'error',
+        errorMessage: refusalErrorMessage(stopDetails),
+      };
     default:
-      return 'error';
+      return undefined;
   }
 }
 
@@ -3480,13 +3498,18 @@ export function streamAnthropicViaBetaMessages(
           }
           const stopReason = event['delta']['stop_reason'];
           if (typeof stopReason === 'string') {
-            const mapped = mapStopReason(stopReason);
-            if (mapped === 'error') {
+            const mapped = mapStopReason(stopReason, event['delta']['stop_details']);
+            if (mapped === undefined) {
               throw new Error(
                 `Anthropic beta messages stream emitted unsupported stop reason ${JSON.stringify(stopReason)}`,
               );
             }
-            output.stopReason = mapped;
+            output.stopReason = mapped.stopReason;
+            if (mapped.errorMessage !== undefined) {
+              output.errorMessage = mapped.errorMessage;
+            } else {
+              delete output.errorMessage;
+            }
             sawTerminalStopReason = true;
           }
           updateAnthropicUsage(
@@ -3514,9 +3537,14 @@ export function streamAnthropicViaBetaMessages(
       if (!sawMessageStop) {
         throw new Error('Anthropic beta messages stream ended without message_stop');
       }
-      if (!sawTerminalStopReason || output.stopReason === 'error') {
+      if (!sawTerminalStopReason) {
         throw new Error(
           'Anthropic beta messages stream ended without a valid terminal stop reason',
+        );
+      }
+      if (output.stopReason === 'error') {
+        throw new Error(
+          output.errorMessage ?? 'Anthropic beta messages stream ended with an error stop reason',
         );
       }
       if (preparedLineage === undefined)
