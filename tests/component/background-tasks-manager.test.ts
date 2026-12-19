@@ -226,6 +226,71 @@ void describe('BackgroundTasksManager component', () => {
     }
   });
 
+  for (const budget of [18, 21, 25]) {
+    void it(`fits plain, telemetry, and failed detail views inside a ${String(budget)}-row budget without clipping controls`, () => {
+      const variants = [
+        task({ id: 'plain0001', name: 'Plain running task' }),
+        task({
+          id: 'telem0001',
+          name: 'Telemetry running task',
+          model: 'anthropic/claude-sonnet-4-6',
+          contextUsage: { tokens: 12_000, contextWindow: 200_000, percent: 6 },
+          tokenUsage: {
+            input: 8000,
+            output: 4000,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 12_000,
+          },
+          toolUsage: { total: 4, failed: 0, byName: { read: 4 } },
+        }),
+        task({
+          id: 'fail00001',
+          name: 'Failed rich task',
+          status: 'failed',
+          exitCode: 1,
+          endTime: 1_700_000_005_000,
+          description: 'Detailed description explaining what this task was trying to build',
+          error: 'Exited with code 1 (signal SIGTERM)',
+          model: 'anthropic/claude-sonnet-4-6',
+          contextUsage: { tokens: 12_000, contextWindow: 200_000, percent: 6 },
+          tokenUsage: {
+            input: 8000,
+            output: 4000,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 12_000,
+          },
+          toolUsage: { total: 4, failed: 1, byName: { bash: 4 } },
+        }),
+      ];
+
+      for (const variant of variants) {
+        const h = manager({ maxFrameRows: () => budget }, [variant]);
+        try {
+          h.instance.handleInput('\r');
+          // Trigger an actionMessage row on the failed variant to exercise the tallest layout.
+          if (variant.status === 'failed') h.instance.handleInput('k');
+          const detailLines = h.instance.render(100);
+          assert.ok(
+            detailLines.length <= budget,
+            `expected ${variant.id} detail <= ${String(budget)} rows, got ${String(detailLines.length)}`,
+          );
+          assert.ok(
+            stripAnsi(detailLines.at(-1) ?? '').startsWith('╰'),
+            `${variant.id} bottom border stays visible at ${String(budget)} rows`,
+          );
+          assert.ok(
+            stripAnsi(detailLines.at(-2) ?? '').includes('x close'),
+            `${variant.id} footer controls stay visible at ${String(budget)} rows`,
+          );
+        } finally {
+          h.instance.dispose();
+        }
+      }
+    });
+  }
+
   for (const [name, foreground, background] of [
     ['dark', '#eeeeee', '#222222'],
     ['light', '#222222', '#eeeeee'],

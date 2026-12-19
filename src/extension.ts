@@ -239,11 +239,13 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
   const shellPolicy = initializeShellPolicy();
   const reloadShellOwner = getProcessReloadShellOwnerV1();
   // Shell guidance is static for the activation, so it rides on bg_run's promptGuidelines
-  // (part of the base system prompt). A before_agent_start hook does not run for turns
-  // started by sendMessage({triggerTurn}) (earendil-works/pi#5581): the guidance then
-  // flips off and back on around every completion notification, and each flip rewrites
-  // the system prompt and invalidates the whole provider prompt cache.
+  // (part of the default system prompt) AND bg_run's tool description (so sessions with a
+  // custom system prompt / SYSTEM.md also receive the resolved shell executable and dialect).
+  // A before_agent_start hook does not run for turns started by sendMessage({triggerTurn})
+  // (earendil-works/pi#5581): the guidance then flips off and back on around every completion
+  // notification, rewriting the system prompt and invalidating the provider prompt cache.
   const runtimeShellGuidelines = shellPolicyGuidance(shellPolicy).split('\n');
+  const runtimeShellDescriptionSuffix = ` ${runtimeShellGuidelines.join(' ')}`;
   const seenTaskIds = new Set<string>();
   let currentCtx: ExtensionContext | undefined;
   let currentRegistryCtx: BackgroundTaskContext | undefined;
@@ -1082,7 +1084,7 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
   pi.registerTool<typeof BgRunParams, BgRunDetails>({
     name: 'bg_run',
     label: 'Background Run',
-    description: `Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks (or under PI_BG_RUNTIME_ROOT/tasks when that environment variable is set) and model-visible logs are bounded to ${formatSize(MAX_LOG_BYTES)}.`,
+    description: `Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks (or under PI_BG_RUNTIME_ROOT/tasks when that environment variable is set) and model-visible logs are bounded to ${formatSize(MAX_LOG_BYTES)}.${runtimeShellDescriptionSuffix}`,
     promptSnippet:
       'Start a named long-running shell command; default terminal notification wakes a follow-up turn, so yield instead of polling',
     promptGuidelines: [

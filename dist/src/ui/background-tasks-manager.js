@@ -391,14 +391,13 @@ export class BackgroundTasksManager {
         const reserved = FRAME_CHROME_ROWS + 1 + (this.actionMessage ? 1 : 0);
         return Math.max(MIN_LIST_VISIBLE_ROWS, Math.min(LIST_VISIBLE_ROWS, budget - reserved));
     }
-    resolveDetailOutputLines(fixedBodyRows) {
+    rawDetailOutputLines(fixedBodyRows) {
         const budget = this.frameRowBudget();
         if (!Number.isFinite(budget))
             return DETAIL_VISIBLE_OUTPUT_LINES;
         // Frame chrome + fixed detail rows + blank + "Output tail:" + box top/bottom/status rows.
         const reserved = FRAME_CHROME_ROWS + fixedBodyRows + 2 + 3 + (this.actionMessage ? 1 : 0);
-        const fit = Math.min(DETAIL_VISIBLE_OUTPUT_LINES, budget - reserved);
-        return fit >= MIN_DETAIL_OUTPUT_LINES ? fit : Math.max(1, fit);
+        return Math.min(DETAIL_VISIBLE_OUTPUT_LINES, budget - reserved);
     }
     async stopTaskFromUi(task) {
         if (task.status !== 'running') {
@@ -643,50 +642,100 @@ export class BackgroundTasksManager {
         const name = taskDisplayName(task);
         const status = statusColor(this.theme, task.status);
         const exit = formatExitCodeText(task.exitCode);
-        const body = [
-            ` ${this.theme.fg('toolTitle', 'Name:')} ${this.theme.fg('accent', name)}`,
-            ` ${this.theme.fg('toolTitle', 'ID:')} ${this.theme.fg('accent', task.id)}`,
-            ` ${this.theme.fg('toolTitle', 'Status:')} ${status}${this.theme.fg('dim', exit)}`,
-            ` ${this.theme.fg('toolTitle', 'Runtime:')} ${taskAge(task)}${this.theme.fg('dim', formatPidText(task.pid))}`,
-            ` ${this.theme.fg('toolTitle', 'Started:')} ${formatTime(task.startTime)}${task.endTime ? this.theme.fg('dim', ` · ended ${formatTime(task.endTime)}`) : ''}`,
-            ` ${this.theme.fg('toolTitle', 'Output:')} ${this.theme.fg('accent', task.outputPath)}`,
+        const detailRows = [
+            {
+                text: ` ${this.theme.fg('toolTitle', 'Name:')} ${this.theme.fg('accent', name)}`,
+                tier: 'optional',
+                dropOrder: 1,
+            },
+            {
+                text: ` ${this.theme.fg('toolTitle', 'ID:')} ${this.theme.fg('accent', task.id)}`,
+                tier: 'optional',
+                dropOrder: 2,
+            },
+            {
+                text: ` ${this.theme.fg('toolTitle', 'Status:')} ${status}${this.theme.fg('dim', exit)}`,
+                tier: 'required',
+                dropOrder: 0,
+            },
+            {
+                text: ` ${this.theme.fg('toolTitle', 'Runtime:')} ${taskAge(task)}${this.theme.fg('dim', formatPidText(task.pid))}`,
+                tier: 'optional',
+                dropOrder: 9,
+            },
+            {
+                text: ` ${this.theme.fg('toolTitle', 'Started:')} ${formatTime(task.startTime)}${task.endTime ? this.theme.fg('dim', ` · ended ${formatTime(task.endTime)}`) : ''}`,
+                tier: 'optional',
+                dropOrder: 4,
+            },
+            {
+                text: ` ${this.theme.fg('toolTitle', 'Output:')} ${this.theme.fg('accent', task.outputPath)}`,
+                tier: 'optional',
+                dropOrder: 10,
+            },
         ];
         if (task.description && compactWhitespace(task.description) !== compactWhitespace(name)) {
-            body.push(` ${this.theme.fg('toolTitle', 'Description:')} ${truncateToWidth(task.description, width - 16)}`);
+            detailRows.push({
+                text: ` ${this.theme.fg('toolTitle', 'Description:')} ${truncateToWidth(task.description, width - 16)}`,
+                tier: 'optional',
+                dropOrder: 3,
+            });
         }
-        const placeholderRows = new Set();
-        const pushRow = (text, placeholder = false) => {
-            if (placeholder)
-                placeholderRows.add(text);
-            body.push(text);
-        };
         const modelDetail = formatModelDetail(task);
-        pushRow(` ${this.theme.fg('toolTitle', 'Model:')} ${task.model ? this.theme.fg('accent', modelDetail) : this.theme.fg('dim', modelDetail)}`, !task.model);
+        detailRows.push({
+            text: ` ${this.theme.fg('toolTitle', 'Model:')} ${task.model ? this.theme.fg('accent', modelDetail) : this.theme.fg('dim', modelDetail)}`,
+            tier: task.model ? 'optional' : 'placeholder',
+            dropOrder: 8,
+        });
         const context = formatContextDetail(task);
-        pushRow(` ${this.theme.fg('toolTitle', 'Context:')} ${contextColor(this.theme, task, context)}`, !task.contextUsage?.contextWindow);
-        pushRow(` ${this.theme.fg('toolTitle', 'Tokens:')} ${this.theme.fg('dim', formatTokenDetail(task))}`, !task.tokenUsage || task.tokenUsage.totalTokens <= 0);
-        pushRow(` ${this.theme.fg('toolTitle', 'Tools:')} ${this.theme.fg('dim', formatToolDetail(task))}`, !task.toolUsage || (task.toolUsage.total <= 0 && task.toolUsage.failed <= 0));
-        body.push(` ${this.theme.fg('toolTitle', 'Command:')} ${truncateToWidth(task.command, width - 13)}`);
-        if (task.error)
-            body.push(` ${this.theme.fg('error', `Error: ${task.error}`)}`);
-        // Size the live-output window against the overlay's row budget so nothing below it gets clipped.
-        const fullLines = this.resolveDetailOutputLines(body.length);
-        if (fullLines >= MIN_DETAIL_OUTPUT_LINES || placeholderRows.size === 0) {
-            this.detailVisibleLines = fullLines;
+        detailRows.push({
+            text: ` ${this.theme.fg('toolTitle', 'Context:')} ${contextColor(this.theme, task, context)}`,
+            tier: task.contextUsage?.contextWindow ? 'optional' : 'placeholder',
+            dropOrder: 7,
+        });
+        detailRows.push({
+            text: ` ${this.theme.fg('toolTitle', 'Tokens:')} ${this.theme.fg('dim', formatTokenDetail(task))}`,
+            tier: task.tokenUsage && task.tokenUsage.totalTokens > 0 ? 'optional' : 'placeholder',
+            dropOrder: 6,
+        });
+        detailRows.push({
+            text: ` ${this.theme.fg('toolTitle', 'Tools:')} ${this.theme.fg('dim', formatToolDetail(task))}`,
+            tier: task.toolUsage && (task.toolUsage.total > 0 || task.toolUsage.failed > 0)
+                ? 'optional'
+                : 'placeholder',
+            dropOrder: 5,
+        });
+        detailRows.push({
+            text: ` ${this.theme.fg('toolTitle', 'Command:')} ${truncateToWidth(task.command, width - 13)}`,
+            tier: 'required',
+            dropOrder: 0,
+        });
+        if (task.error) {
+            detailRows.push({
+                text: ` ${this.theme.fg('error', `Error: ${task.error}`)}`,
+                tier: 'required',
+                dropOrder: 0,
+            });
         }
-        else {
-            // Very short terminals: drop the "not reported" placeholder rows before shrinking further.
-            const compact = body.filter((line) => !placeholderRows.has(line));
-            const compactLines = this.resolveDetailOutputLines(compact.length);
-            if (compactLines > fullLines) {
-                body.length = 0;
-                body.push(...compact);
-                this.detailVisibleLines = compactLines;
-            }
-            else {
-                this.detailVisibleLines = fullLines;
+        // Size the live-output window against the overlay's row budget before clamping so short
+        // terminals shed placeholder and lower-priority metadata instead of clipping controls.
+        let kept = detailRows;
+        const rawFull = this.rawDetailOutputLines(kept.length);
+        if (rawFull < MIN_DETAIL_OUTPUT_LINES && kept.some((row) => row.tier === 'placeholder')) {
+            const withoutPlaceholders = kept.filter((row) => row.tier !== 'placeholder');
+            if (this.rawDetailOutputLines(withoutPlaceholders.length) > rawFull) {
+                kept = withoutPlaceholders;
             }
         }
+        while (this.rawDetailOutputLines(kept.length) < 1) {
+            const optionalRows = kept.filter((row) => row.tier === 'optional');
+            if (optionalRows.length === 0)
+                break;
+            const toDrop = optionalRows.reduce((lowest, candidate) => candidate.dropOrder < lowest.dropOrder ? candidate : lowest);
+            kept = kept.filter((row) => row !== toDrop);
+        }
+        this.detailVisibleLines = Math.max(1, this.rawDetailOutputLines(kept.length));
+        const body = kept.map((row) => row.text);
         body.push('', ` ${this.theme.fg('toolTitle', 'Output tail:')}`);
         body.push(...this.renderOutputBox(width - 4));
         if (this.actionMessage)

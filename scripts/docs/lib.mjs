@@ -326,19 +326,7 @@ function literalValue(ts, root, rel, expr, cache, stack = []) {
     for (const span of e.templateSpans) out += String(literalValue(ts, root, rel, span.expression, cache, stack)) + span.literal.text;
     return out;
   }
-  if (ts.isArrayLiteralExpression(e)) {
-    // `...runtimeX` spreads carry activation-dependent entries (for example the shell
-    // policy guidance); they are not static documentation and are omitted on purpose.
-    const elements = e.elements.filter(
-      (x) =>
-        !(
-          ts.isSpreadElement(x) &&
-          ts.isIdentifier(x.expression) &&
-          /^runtime[A-Z]/u.test(x.expression.text)
-        ),
-    );
-    return elements.map((x) => literalValue(ts, root, rel, x, cache, stack));
-  }
+  if (ts.isArrayLiteralExpression(e)) return e.elements.map((x) => literalValue(ts, root, rel, x, cache, stack));
   if (ts.isObjectLiteralExpression(e)) {
     const obj = {};
     for (const prop of e.properties) {
@@ -782,9 +770,51 @@ function toolDetailsFromObject(ts, root, rel, objectExpr, cache, source) {
     return value;
   };
   const label = requireOptionalString('label');
-  const description = requireOptionalString('description');
+  const description = (() => {
+    const descExpr = props.get('description');
+    if (
+      nameValue === 'bg_run' &&
+      descExpr &&
+      ts.isTemplateExpression(descExpr) &&
+      descExpr.templateSpans.length > 0
+    ) {
+      const lastSpan = descExpr.templateSpans[descExpr.templateSpans.length - 1];
+      if (
+        ts.isIdentifier(lastSpan.expression) &&
+        lastSpan.expression.text === 'runtimeShellDescriptionSuffix' &&
+        lastSpan.literal.text === ''
+      ) {
+        let out = descExpr.head.text;
+        for (const span of descExpr.templateSpans.slice(0, -1)) {
+          out += String(literalValue(ts, root, rel, span.expression, cache, [])) + span.literal.text;
+        }
+        return out;
+      }
+    }
+    return requireOptionalString('description');
+  })();
   const promptSnippet = requireOptionalString('promptSnippet');
-  const promptGuidelines = literalProp(ts, root, rel, props, 'promptGuidelines', cache);
+  const promptGuidelines = (() => {
+    const guidelinesExpr = props.get('promptGuidelines');
+    if (
+      nameValue === 'bg_run' &&
+      guidelinesExpr &&
+      ts.isArrayLiteralExpression(guidelinesExpr) &&
+      guidelinesExpr.elements.length > 0
+    ) {
+      const lastEl = guidelinesExpr.elements[guidelinesExpr.elements.length - 1];
+      if (
+        ts.isSpreadElement(lastEl) &&
+        ts.isIdentifier(lastEl.expression) &&
+        lastEl.expression.text === 'runtimeShellGuidelines'
+      ) {
+        return guidelinesExpr.elements
+          .slice(0, -1)
+          .map((el) => literalValue(ts, root, rel, el, cache, []));
+      }
+    }
+    return literalProp(ts, root, rel, props, 'promptGuidelines', cache);
+  })();
   if (
     promptGuidelines !== undefined &&
     (!Array.isArray(promptGuidelines) || promptGuidelines.some((entry) => typeof entry !== 'string'))
