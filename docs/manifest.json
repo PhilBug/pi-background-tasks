@@ -62,12 +62,13 @@
       "state": "stale-authored-prose"
     },
     {
-      "authored_body_sha256": "sha256:98480d246e890ee3dc1ed98cdb007cbbe016cdba896d700221a06132253393f2",
+      "authored_body_sha256": "sha256:0f3c7b0da2a1236d7d1323bc2413d0d7e1493996e7bd09379fb759dc78218889",
       "covers_sources": [
         "src/core/common.ts",
         "src/core/registry.ts",
         "src/core/reload-shell-owner.ts",
         "src/core/shell-policy.ts",
+        "src/core/store-root.ts",
         "src/core/windows-taskkill.ts"
       ],
       "doc_id": "subsystems/background-task-runtime",
@@ -147,7 +148,7 @@
       "state": "stale-authored-prose"
     },
     {
-      "authored_body_sha256": "sha256:7fb6a9ee57d25d6359fe95a3980d22dc1c251a1e4140acd6082bcf3025ee841d",
+      "authored_body_sha256": "sha256:5ac55a42f5f351baf2e97ea1785446cf020095dcd8a02591defadc36f743a689",
       "covers_sources": [
         "extensions/background-tasks.ts",
         "src/core/config.ts",
@@ -170,6 +171,7 @@
       "attested",
       "attribution"
     ],
+    "default_footer_display": "all",
     "dock_shortcut_values": [
       "shift+down",
       "ctrl+alt+b",
@@ -182,11 +184,17 @@
       "attested",
       "attribution"
     ],
+    "footer_display_values": [
+      "all",
+      "running",
+      "off"
+    ],
     "source": "src/core/config.ts"
   },
   "default_public_surface_ids": [
     "command:bg",
     "command:bg-clear",
+    "command:bg-display",
     "command:bg-tasks",
     "command:claude-cache",
     "command:fusion",
@@ -283,6 +291,17 @@
       ],
       "mode": "mixed",
       "rel": "docs/commands/bg-clear.md",
+      "review_policy": "contract",
+      "stability": "stable"
+    },
+    "commands/bg-display": {
+      "audience": "user",
+      "covers_sources": [],
+      "covers_surfaces": [
+        "command:bg-display"
+      ],
+      "mode": "authored",
+      "rel": "docs/commands/bg-display.md",
       "review_policy": "contract",
       "stability": "stable"
     },
@@ -497,6 +516,7 @@
         "src/core/registry.ts",
         "src/core/reload-shell-owner.ts",
         "src/core/shell-policy.ts",
+        "src/core/store-root.ts",
         "src/core/windows-taskkill.ts"
       ],
       "covers_surfaces": [],
@@ -928,6 +948,7 @@
   "public_surface_ids": [
     "command:bg",
     "command:bg-clear",
+    "command:bg-display",
     "command:bg-tasks",
     "command:claude-cache",
     "command:fusion",
@@ -968,7 +989,7 @@
         "id": "command:bg",
         "kind": "command",
         "name": "bg",
-        "source": "src/extension.ts:735"
+        "source": "src/extension.ts:799"
       },
       {
         "availability": "always",
@@ -977,7 +998,16 @@
         "id": "command:bg-clear",
         "kind": "command",
         "name": "bg-clear",
-        "source": "src/extension.ts:778"
+        "source": "src/extension.ts:904"
+      },
+      {
+        "availability": "always",
+        "default_available": true,
+        "description": "Show or set background task footer display for this session branch",
+        "id": "command:bg-display",
+        "kind": "command",
+        "name": "bg-display",
+        "source": "src/extension.ts:842"
       },
       {
         "availability": "always",
@@ -986,7 +1016,7 @@
         "id": "command:bg-tasks",
         "kind": "command",
         "name": "bg-tasks",
-        "source": "src/extension.ts:770"
+        "source": "src/extension.ts:834"
       },
       {
         "availability": "feature:attribution",
@@ -1022,7 +1052,7 @@
         "id": "command:jobs",
         "kind": "command",
         "name": "jobs",
-        "source": "src/extension.ts:812"
+        "source": "src/extension.ts:938"
       },
       {
         "availability": "always",
@@ -1031,7 +1061,7 @@
         "id": "command:kill",
         "kind": "command",
         "name": "kill",
-        "source": "src/extension.ts:856"
+        "source": "src/extension.ts:982"
       },
       {
         "availability": "always",
@@ -1040,7 +1070,7 @@
         "id": "command:logs",
         "kind": "command",
         "name": "logs",
-        "source": "src/extension.ts:825"
+        "source": "src/extension.ts:951"
       },
       {
         "availability": "always",
@@ -1049,7 +1079,7 @@
         "id": "command:tasks",
         "kind": "command",
         "name": "tasks",
-        "source": "src/extension.ts:762"
+        "source": "src/extension.ts:826"
       }
     ],
     "eventbus": [
@@ -1107,7 +1137,7 @@
         "id": "renderer:background-task-notification",
         "kind": "renderer",
         "name": "background-task-notification",
-        "source": "src/extension.ts:636"
+        "source": "src/extension.ts:693"
       },
       {
         "availability": "feature:fusion",
@@ -1126,7 +1156,7 @@
         "id": "shortcut:ctrl+alt+b",
         "kind": "shortcut",
         "name": "ctrl+alt+b",
-        "source": "src/extension.ts:796"
+        "source": "src/extension.ts:922"
       },
       {
         "availability": "always",
@@ -1135,7 +1165,7 @@
         "id": "shortcut:ctrl+alt+c",
         "kind": "shortcut",
         "name": "ctrl+alt+c",
-        "source": "src/extension.ts:804"
+        "source": "src/extension.ts:930"
       },
       {
         "availability": "dock:shift+down",
@@ -1144,7 +1174,7 @@
         "id": "shortcut:shift+down",
         "kind": "shortcut",
         "name": "shift+down",
-        "source": "src/extension.ts:787"
+        "source": "src/extension.ts:913"
       }
     ],
     "tool": [
@@ -1261,7 +1291,7 @@
           ],
           "type": "object"
         },
-        "source": "src/extension.ts:1143"
+        "source": "src/extension.ts:1270"
       },
       {
         "availability": "always",
@@ -1297,7 +1327,7 @@
           ],
           "type": "object"
         },
-        "source": "src/extension.ts:1098"
+        "source": "src/extension.ts:1225"
       },
       {
         "availability": "any(feature:delegate,feature:fusion)",
@@ -1334,7 +1364,7 @@
       {
         "availability": "always",
         "default_available": true,
-        "description": "Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks and model-visible logs are bounded to 50.0KB.",
+        "description": "Start a named long-running shell command in the background and return immediately with a task ID and output path. By default, completed, failed, or killed terminal state is delivered automatically as <background-task-notification> and starts a follow-up agent turn; do not sleep or poll merely to wait. Output is written to .pi/tasks (or under PI_BG_RUNTIME_ROOT/tasks when that environment variable is set) and model-visible logs are bounded to 50.0KB.",
         "id": "tool:bg_run",
         "kind": "tool",
         "label": "Background Run",
@@ -1392,7 +1422,7 @@
           ],
           "type": "object"
         },
-        "source": "src/extension.ts:889"
+        "source": "src/extension.ts:1015"
       },
       {
         "availability": "feature:attested",
@@ -1455,7 +1485,7 @@
           ],
           "type": "object"
         },
-        "source": "src/extension.ts:998"
+        "source": "src/extension.ts:1125"
       },
       {
         "availability": "always",
@@ -1481,7 +1511,7 @@
           "required": [],
           "type": "object"
         },
-        "source": "src/extension.ts:1067"
+        "source": "src/extension.ts:1194"
       },
       {
         "availability": "feature:fusion",
@@ -2006,6 +2036,9 @@
     "src/core/shell-policy.ts": [
       "subsystems/background-task-runtime"
     ],
+    "src/core/store-root.ts": [
+      "subsystems/background-task-runtime"
+    ],
     "src/core/task-durable.ts": [
       "subsystems/child-launch-durability-and-safety"
     ],
@@ -2040,6 +2073,9 @@
     ],
     "command:bg-clear": [
       "commands/bg-clear"
+    ],
+    "command:bg-display": [
+      "commands/bg-display"
     ],
     "command:bg-tasks": [
       "commands/task-manager"

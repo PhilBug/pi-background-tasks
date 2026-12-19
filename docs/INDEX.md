@@ -66,6 +66,7 @@ Generated navigation for every package-local documentation page. This index inte
 | [choose-a-workflow](./choose-a-workflow.md) | authored | contract | stable |
 | [commands/bg](./commands/bg.md) | mixed | contract | stable |
 | [commands/bg-clear](./commands/bg-clear.md) | mixed | contract | stable |
+| [commands/bg-display](./commands/bg-display.md) | authored | contract | stable |
 | [commands/claude-cache](./commands/claude-cache.md) | mixed | contract | evolving |
 | [commands/fusion](./commands/fusion.md) | mixed | contract | stable |
 | [commands/fusion-models](./commands/fusion-models.md) | mixed | contract | stable |
@@ -80,7 +81,7 @@ Generated navigation for every package-local documentation page. This index inte
 ## Docs by category
 
 - **api**: [api/eventbus-host-v1](./api/eventbus-host-v1.md), [api/eventbus-v1](./api/eventbus-v1.md)
-- **commands**: [commands/bg](./commands/bg.md), [commands/bg-clear](./commands/bg-clear.md), [commands/claude-cache](./commands/claude-cache.md), [commands/fusion](./commands/fusion.md), [commands/fusion-models](./commands/fusion-models.md), [commands/jobs](./commands/jobs.md), [commands/kill](./commands/kill.md), [commands/logs](./commands/logs.md), [commands/task-manager](./commands/task-manager.md)
+- **commands**: [commands/bg](./commands/bg.md), [commands/bg-clear](./commands/bg-clear.md), [commands/bg-display](./commands/bg-display.md), [commands/claude-cache](./commands/claude-cache.md), [commands/fusion](./commands/fusion.md), [commands/fusion-models](./commands/fusion-models.md), [commands/jobs](./commands/jobs.md), [commands/kill](./commands/kill.md), [commands/logs](./commands/logs.md), [commands/task-manager](./commands/task-manager.md)
 - **concepts**: [concepts/completion-delivery](./concepts/completion-delivery.md), [concepts/context-projection-and-budgeting](./concepts/context-projection-and-budgeting.md)
 - **operations**: [operations/configuration](./operations/configuration.md), [operations/releasing](./operations/releasing.md), [operations/testing](./operations/testing.md), [operations/troubleshooting](./operations/troubleshooting.md)
 - **reference**: [reference/runtime-contracts](./reference/runtime-contracts.md), [reference/shortcuts-and-dock](./reference/shortcuts-and-dock.md)
@@ -94,6 +95,7 @@ Generated navigation for every package-local documentation page. This index inte
 | --- | --- |
 | `command:bg` | [commands/bg](./commands/bg.md) |
 | `command:bg-clear` | [commands/bg-clear](./commands/bg-clear.md) |
+| `command:bg-display` | [commands/bg-display](./commands/bg-display.md) |
 | `command:bg-tasks` | [commands/task-manager](./commands/task-manager.md) |
 | `command:claude-cache` | [commands/claude-cache](./commands/claude-cache.md) |
 | `command:fusion` | [commands/fusion](./commands/fusion.md) |
@@ -129,31 +131,32 @@ Generated navigation for every package-local documentation page. This index inte
 
 | Kind | Name | ID | Availability | Default | Provenance |
 | --- | --- | --- | --- | --- | --- |
-| command | `bg` | `command:bg` | `always` | yes | `src/extension.ts:735` |
-| command | `bg-clear` | `command:bg-clear` | `always` | yes | `src/extension.ts:778` |
-| command | `bg-tasks` | `command:bg-tasks` | `always` | yes | `src/extension.ts:770` |
+| command | `bg` | `command:bg` | `always` | yes | `src/extension.ts:799` |
+| command | `bg-clear` | `command:bg-clear` | `always` | yes | `src/extension.ts:904` |
+| command | `bg-display` | `command:bg-display` | `always` | yes | `src/extension.ts:842` |
+| command | `bg-tasks` | `command:bg-tasks` | `always` | yes | `src/extension.ts:834` |
 | command | `claude-cache` | `command:claude-cache` | `feature:attribution` | yes | `src/core/anthropic-attribution.ts:3485` |
 | command | `fusion` | `command:fusion` | `feature:fusion` | yes | `src/fusion-extension.ts:1083` |
 | command | `fusion-models` | `command:fusion-models` | `feature:fusion` | yes | `src/fusion-extension.ts:1123` |
-| command | `jobs` | `command:jobs` | `always` | yes | `src/extension.ts:812` |
-| command | `kill` | `command:kill` | `always` | yes | `src/extension.ts:856` |
-| command | `logs` | `command:logs` | `always` | yes | `src/extension.ts:825` |
-| command | `tasks` | `command:tasks` | `always` | yes | `src/extension.ts:762` |
+| command | `jobs` | `command:jobs` | `always` | yes | `src/extension.ts:938` |
+| command | `kill` | `command:kill` | `always` | yes | `src/extension.ts:982` |
+| command | `logs` | `command:logs` | `always` | yes | `src/extension.ts:951` |
+| command | `tasks` | `command:tasks` | `always` | yes | `src/extension.ts:826` |
 | tool | `bg_delegate` | `tool:bg_delegate` | `feature:delegate` | yes | `src/delegate-extension.ts:500` |
-| tool | `bg_kill` | `tool:bg_kill` | `always` | yes | `src/extension.ts:1143` |
-| tool | `bg_logs` | `tool:bg_logs` | `always` | yes | `src/extension.ts:1098` |
+| tool | `bg_kill` | `tool:bg_kill` | `always` | yes | `src/extension.ts:1270` |
+| tool | `bg_logs` | `tool:bg_logs` | `always` | yes | `src/extension.ts:1225` |
 | tool | `bg_result` | `tool:bg_result` | `any(feature:delegate,feature:fusion)` | yes | `src/delegate-extension.ts:757` |
-| tool | `bg_run` | `tool:bg_run` | `always` | yes | `src/extension.ts:889` |
-| tool | `bg_run_pi_attested` | `tool:bg_run_pi_attested` | `feature:attested` | yes | `src/extension.ts:998` |
-| tool | `bg_status` | `tool:bg_status` | `always` | yes | `src/extension.ts:1067` |
+| tool | `bg_run` | `tool:bg_run` | `always` | yes | `src/extension.ts:1015` |
+| tool | `bg_run_pi_attested` | `tool:bg_run_pi_attested` | `feature:attested` | yes | `src/extension.ts:1125` |
+| tool | `bg_status` | `tool:bg_status` | `always` | yes | `src/extension.ts:1194` |
 | tool | `fusion_investigate` | `tool:fusion_investigate` | `feature:fusion` | yes | `src/fusion-extension.ts:1305` |
 | tool | `fusion_reason` | `tool:fusion_reason` | `feature:fusion` | yes | `src/fusion-extension.ts:1287` |
 | tool | `fusion_research` | `tool:fusion_research` | `feature:fusion` | yes | `src/fusion-extension.ts:1324` |
 | tool | `fusion_validate` | `tool:fusion_validate` | `feature:fusion` | yes | `src/fusion-extension.ts:1344` |
-| shortcut | `ctrl+alt+b` | `shortcut:ctrl+alt+b` | `dock:ctrl+alt+b` | no | `src/extension.ts:796` |
-| shortcut | `ctrl+alt+c` | `shortcut:ctrl+alt+c` | `always` | yes | `src/extension.ts:804` |
-| shortcut | `shift+down` | `shortcut:shift+down` | `dock:shift+down` | yes | `src/extension.ts:787` |
-| renderer | `background-task-notification` | `renderer:background-task-notification` | `always` | yes | `src/extension.ts:636` |
+| shortcut | `ctrl+alt+b` | `shortcut:ctrl+alt+b` | `dock:ctrl+alt+b` | no | `src/extension.ts:922` |
+| shortcut | `ctrl+alt+c` | `shortcut:ctrl+alt+c` | `always` | yes | `src/extension.ts:930` |
+| shortcut | `shift+down` | `shortcut:shift+down` | `dock:shift+down` | yes | `src/extension.ts:913` |
+| renderer | `background-task-notification` | `renderer:background-task-notification` | `always` | yes | `src/extension.ts:693` |
 | renderer | `fusion-result` | `renderer:fusion-result` | `feature:fusion` | yes | `src/fusion-extension.ts:1067` |
 | eventbus | `background-task-host-v1` | `eventbus:background-task-host-v1` | `always` | yes | `src/core/host-protocol.ts` |
 | eventbus | `background-task-v1` | `eventbus:background-task-v1` | `always` | yes | `src/core/extension-api.ts` |

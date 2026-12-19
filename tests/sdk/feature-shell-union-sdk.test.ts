@@ -90,6 +90,7 @@ type JsonObject = Record<PropertyKey, unknown>;
 
 interface ProviderObservation {
   readonly guidance: JsonObject | undefined;
+  readonly bgRunDescription: string | undefined;
   readonly peerGuidanceCount: number;
   readonly shellGuidanceCount: number;
   readonly toolNames: string[];
@@ -208,8 +209,10 @@ function unionPeerAndProviderExtension(
       ],
       streamSimple(_model: Model<Api>, context: Context): AssistantMessageEventStream {
         const prompt = effectiveSystemPrompt(context);
+        const bgRunTool = context.tools?.find((tool) => tool.name === 'bg_run');
         observations.push({
           guidance: guidanceFrom(prompt),
+          bgRunDescription: bgRunTool?.description,
           peerGuidanceCount: prompt.split(PEER_GUIDANCE).length - 1,
           shellGuidanceCount: prompt.split('with the activation shell policy').length - 1,
           toolNames: sorted(context.tools?.map((tool) => tool.name) ?? []),
@@ -493,6 +496,97 @@ void describe('C1a capability selection + C1b shell policy union', { concurrency
           expectedTools: delegateTools,
         });
         assert.equal(observations.length, 3);
+      } finally {
+        if (session !== undefined) {
+          await session.extensionRunner
+            .emit({ type: 'session_shutdown', reason: 'quit' })
+            .catch(() => undefined);
+          session.dispose();
+        }
+        for (const key of ENV_KEYS) restoreEnv(key, previousEnv.get(key));
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  void it(
+    'preserves resolved shell policy guidance via bg_run tool description when a custom system prompt is active',
+    { timeout: 30_000 },
+    async (t) => {
+      if (process.platform === 'win32') {
+        t.skip('fake POSIX shell argv proof is not a native Windows qualification');
+        return;
+      }
+      const previousEnv = new Map<string, string | undefined>(
+        ENV_KEYS.map((key) => [key, process.env[key]]),
+      );
+      const root = await mkdtemp(join(tmpdir(), 'pi-bg-custom-prompt-shell-'));
+      const cwd = join(root, 'project');
+      const agentDir = join(root, 'agent');
+      const shellPath = join(root, 'custom shell', 'nu');
+      const argvPath = join(root, 'custom-argv.json');
+      await Promise.all([mkdir(cwd, { recursive: true }), mkdir(agentDir, { recursive: true })]);
+      await makeFakeNu(shellPath, argvPath, 'custom');
+
+      const observations: ProviderObservation[] = [];
+      const eventBus = createEventBus();
+      let session: AgentSession | undefined;
+      try {
+        Reflect.deleteProperty(process.env, 'PI_BG_FEATURES');
+        Reflect.deleteProperty(process.env, 'PI_BG_DOCK_SHORTCUT');
+        Reflect.deleteProperty(process.env, 'PI_BG_POSIX_SHELL');
+        Reflect.deleteProperty(process.env, 'PI_BG_POSIX_SHELL_PATH');
+        process.env['SHELL'] = shellPath;
+
+        const settingsManager = SettingsManager.inMemory({
+          defaultProvider: PROVIDER,
+          defaultModel: MODEL_ID,
+        });
+        const loader = new DefaultResourceLoader({
+          cwd,
+          agentDir,
+          settingsManager,
+          eventBus,
+          additionalExtensionPaths: [backgroundPath],
+          extensionFactories: [unionPeerAndProviderExtension(observations)],
+          systemPromptOverride: () => 'Custom project SYSTEM.md prompt.',
+          noExtensions: true,
+          noSkills: true,
+          noPromptTemplates: true,
+          noContextFiles: true,
+          noThemes: true,
+        });
+        await loader.reload();
+        const modelRuntime = await ModelRuntime.create({
+          authPath: join(agentDir, 'auth.json'),
+          modelsPath: null,
+        });
+        const created = await createAgentSession({
+          cwd,
+          agentDir,
+          resourceLoader: loader,
+          sessionManager: SessionManager.inMemory(cwd),
+          settingsManager,
+          modelRuntime,
+          noTools: 'builtin',
+        });
+        session = created.session;
+        await session.bindExtensions({ onError: (error) => assert.fail(String(error)) });
+        const model = new ModelRegistry(modelRuntime).find(PROVIDER, MODEL_ID);
+        assert.ok(model, 'union scripted model must be registered');
+        await session.setModel(model);
+
+        await session.prompt('Inspect bg_run tool guidance under custom system prompt.');
+        await session.agent.waitForIdle();
+        assert.equal(observations.length, 1);
+        const toolDescription = observations[0]?.bgRunDescription ?? '';
+        assert.deepEqual(guidanceFrom(toolDescription), {
+          policy: 'inherit',
+          executable: shellPath,
+          dialect: 'user-non-posix',
+          args: ['-c', '<command>'],
+        });
+        assert.match(toolDescription, /PI_BG_POSIX_SHELL=bash/u);
       } finally {
         if (session !== undefined) {
           await session.extensionRunner

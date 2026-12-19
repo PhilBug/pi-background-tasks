@@ -1770,7 +1770,9 @@ export class BackgroundTaskRegistry {
             throw new Error('Generated attested task id is invalid');
         const paths = attested.makeAttestedTaskPaths(dir.abs, dir.display, id);
         const promptBytes = Buffer.from(request.prompt, 'utf8');
-        const reportAbsPath = await this.awaitTaskAdmissionBoundary(attested.resolveReportPath(ctx.cwd, request.reportPath), admission);
+        const storeRoot = resolveBgRuntimeRoot(this.env);
+        const tasksRootAbs = storeRoot ? join(storeRoot, 'tasks') : undefined;
+        const reportAbsPath = await this.awaitTaskAdmissionBoundary(attested.resolveReportPath(ctx.cwd, request.reportPath, tasksRootAbs), admission);
         this.assertTaskAdmissionOpen('an attested Pi task', admission);
         const auth = attested.observePiOAuth(ctx, request.provider, request.model);
         const gitOptions = this.attestedGitOptions(admission);

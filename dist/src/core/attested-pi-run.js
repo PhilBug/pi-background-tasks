@@ -110,7 +110,7 @@ export function buildAttestedPiArgv(input, attributionExtensionPath) {
     args.push(...(input.extraPiArgs ?? []), input.prompt);
     return args;
 }
-export async function resolveReportPath(cwd, reportPath) {
+export async function resolveReportPath(cwd, reportPath, tasksRootAbs) {
     if (isAbsolute(reportPath))
         throw new Error('Attested Pi report path must be relative to task cwd');
     const resolved = resolve(cwd, reportPath);
@@ -121,6 +121,13 @@ export async function resolveReportPath(cwd, reportPath) {
     const parts = relativePath.split(sep);
     if (parts[0] === '.git' || (parts[0] === '.pi' && parts[1] === 'tasks')) {
         throw new Error('Attested Pi report path cannot target Git metadata or the fixed task store');
+    }
+    if (tasksRootAbs !== undefined) {
+        const resolvedTasksRoot = resolve(tasksRootAbs);
+        const relToStore = relative(resolvedTasksRoot, resolved);
+        if (relToStore === '' || (!relToStore.startsWith('..') && !isAbsolute(relToStore))) {
+            throw new Error('Attested Pi report path cannot target Git metadata or the configured task store');
+        }
     }
     return resolved;
 }
