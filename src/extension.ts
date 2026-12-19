@@ -74,13 +74,11 @@ import { LazyModule, SynchronousActivationCloseFence } from './core/lazy-module.
  */
 
 const STATUS_INTERVAL_MS = 1000;
+// Overlay sizing for the task dock. The manager is told the resulting row budget so it can
+// shrink its scrolling windows instead of letting the host clip the bottom of the panel.
+const MANAGER_OVERLAY_MAX_HEIGHT_PERCENT = 90;
+const MANAGER_OVERLAY_MARGIN_BOTTOM = 1;
 const COMMAND_PREVIEW_CHARS = 90;
-const LIGHT_BLUE_BG = '\x1b[48;2;183;223;255m';
-const LIGHT_BLUE_FG = '\x1b[38;2;11;70;110m';
-const ANSI_RESET = '\x1b[0m';
-function lightBlue(value: string): string {
-  return `${LIGHT_BLUE_BG}${LIGHT_BLUE_FG}${value}${ANSI_RESET}`;
-}
 
 function textContent(text: string) {
   return [{ type: 'text' as const, text }];
@@ -541,6 +539,8 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
         (task) => display === 'all' && task.status === 'completed' && !seenTaskIds.has(task.id),
       );
       const unseenFinishedCount = unseenFailed.length + unseenStopped.length + unseenDone.length;
+      const statusLabel = (value: string) =>
+        ctx.mode === 'tui' ? ctx.ui.theme.fg('accent', value) : value;
       if (running.length === 0 && unseenFinishedCount === 0) {
         ctx.ui.setStatus('background-tasks', undefined);
         return;
@@ -556,7 +556,7 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
         : `${dockEntryHint}${unseenFinishedCount > 0 ? ' · /bg-clear' : ''}`;
       const segments = [...parts, entryHint];
       const label = ` bg ${segments.join(' · ')} `;
-      ctx.ui.setStatus('background-tasks', lightBlue(label));
+      ctx.ui.setStatus('background-tasks', statusLabel(label));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       currentCtx = undefined;
@@ -604,7 +604,18 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
     try {
       await ctx.ui.custom<TaskManagerResult>(
         (tui, theme, _keybindings, done) => {
+          const frameRowBudget = (): number => {
+            const rows = tui.terminal?.rows;
+            if (typeof rows !== 'number' || !Number.isFinite(rows) || rows <= 0)
+              return Number.POSITIVE_INFINITY;
+            const byPercent = Math.floor((rows * MANAGER_OVERLAY_MAX_HEIGHT_PERCENT) / 100);
+            return Math.max(
+              1,
+              Math.min(byPercent, Math.max(1, rows - MANAGER_OVERLAY_MARGIN_BOTTOM)),
+            );
+          };
           const managerOptions = {
+            maxFrameRows: frameRowBudget,
             getTasks: () => registry.allTasks(),
             stopTask: async (task: BackgroundTaskForUi) => {
               await registry.stopTask(registry.resolveTask(task.id), 'user');
@@ -664,10 +675,10 @@ export default async function backgroundTasksExtension(pi: ExtensionAPI): Promis
           overlay: true,
           overlayOptions: {
             anchor: 'bottom-center',
-            width: '96%',
+            width: 118,
             minWidth: 64,
-            maxHeight: '60%',
-            margin: { bottom: 1, left: 1, right: 1 },
+            maxHeight: `${MANAGER_OVERLAY_MAX_HEIGHT_PERCENT}%`,
+            margin: { bottom: MANAGER_OVERLAY_MARGIN_BOTTOM, left: 1, right: 1 },
           },
         },
       );
