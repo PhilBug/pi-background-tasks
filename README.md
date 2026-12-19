@@ -12,6 +12,19 @@
 
 </div>
 
+## Fork
+
+This is a personal fork of [ismailsaleekh/pi-background-tasks](https://github.com/ismailsaleekh/pi-background-tasks).
+
+Changes on top of `upstream/main`:
+
+- Adds the `claude-haiku-5-5` adaptive 200K subscription model policy to Anthropic attribution (`src/core/anthropic-attribution.ts`).
+- Includes a repo-local [`sync-upstream`](.agents/skills/sync-upstream/SKILL.md) skill for rebasing the fork onto `upstream/main`.
+
+When loading this fork from a local checkout in Pi, keep `node_modules/` runtime-only (`npm ci --omit=dev --omit=peer`) after building so local `@earendil-works/pi-*` devDependencies do not shadow Pi's host SDK.
+
+---
+
 `pi-background-tasks` adds background jobs, delegated agents, and multi-model Fusion for Pi:
 
 - **Run long work without blocking**: start named shell jobs, keep talking to Pi, and get durable completion notifications when they finish.
