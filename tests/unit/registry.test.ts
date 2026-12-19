@@ -526,6 +526,34 @@ async function createCommittedFusionResult(
 }
 
 void describe('BackgroundTaskRegistry', () => {
+  void it('keeps the runtime dir under cwd when PI_BG_RUNTIME_ROOT is unset', async () => {
+    const h = await createHarness({ platform: 'linux', env: {} });
+    try {
+      const dir = await h.registry.ensureRuntimeDir(h.ctx);
+      const runId = `registry-test-${String(process.pid)}`;
+      assert.equal(dir.abs, join(h.cwd, '.pi', 'tasks', runId));
+      assert.equal(dir.display, join('.pi', 'tasks', runId));
+    } finally {
+      await cleanup(h.root);
+    }
+  });
+
+  void it('relocates the runtime dir to PI_BG_RUNTIME_ROOT when set', async () => {
+    const store = await mkdtemp(join(tmpdir(), 'pi-bg-store-root-'));
+    const h = await createHarness({
+      platform: 'linux',
+      env: { PI_BG_RUNTIME_ROOT: store },
+    });
+    try {
+      const dir = await h.registry.ensureRuntimeDir(h.ctx);
+      assert.ok(dir.abs.startsWith(join(store, 'tasks')), dir.abs);
+      assert.ok(!dir.abs.startsWith(h.cwd), dir.abs);
+      assert.equal(dir.display, dir.abs);
+    } finally {
+      await cleanup(h.root);
+      await rm(store, { recursive: true, force: true });
+    }
+  });
   void it('validates reload survival before admission, filesystem, insertion, wrapper, or spawn', async () => {
     const hub = createReloadShellOwnerHubForTests();
     const h = await createHarness({ reloadShellOwner: hub });
